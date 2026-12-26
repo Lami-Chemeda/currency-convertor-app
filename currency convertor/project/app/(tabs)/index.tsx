@@ -495,6 +495,27 @@ export default function ConverterScreen() {
             ))}
           </View>
         </View>
+
+        {/* Developer Attribution Footer */}
+        <View
+          style={[
+            styles.creditCard,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+            },
+          ]}
+        >
+          <Ionicons name="code-slash-outline" size={16} color={palette.accent} />
+          <View style={styles.creditTextWrap}>
+            <Text style={[styles.creditTitle, { color: palette.text }]}>
+              Developed by Lami Chemeda
+            </Text>
+            <Text style={[styles.creditSubtitle, { color: palette.textMuted }]}>
+              Dept. of Information Technology Graduate • Software Developer at Otech
+            </Text>
+          </View>
+        </View>
       </ScrollView>
 
       <CurrencyPickerModal
@@ -763,5 +784,25 @@ const styles = StyleSheet.create({
   keypadKeyText: {
     fontSize: 20,
     fontWeight: '700',
+  },
+  creditCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  creditTextWrap: {
+    flex: 1,
+  },
+  creditTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  creditSubtitle: {
+    fontSize: 11,
+    marginTop: 1,
   },
 });

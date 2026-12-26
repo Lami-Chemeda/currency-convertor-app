@@ -2,66 +2,89 @@
 <html lang="%LANG_ISO_CODE%">
   <head>
     <meta charset="utf-8" />
-    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <title>%WEB_TITLE%</title>
-    <meta name="description" content="Free currency converter with up-to-date exchange rates. Convert USD, EUR, GBP, JPY and more, and install it on your phone or computer." />
-    <meta name="theme-color" content="#059669" />
+
+    <!-- PWA & Mobile App Install -->
     <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <meta name="apple-mobile-web-app-title" content="Currency" />
-    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="FX Convert" />
+
+    <!-- SEO & Social Preview -->
+    <meta name="author" content="Lami Chemeda" />
+    <meta name="keywords" content="currency converter, exchange rate, FX calculator, USD to EUR, live currency rates, Lami Chemeda, Otech, Software Developer, Information Technology" />
+    <meta property="og:title" content="Currency Converter — FX Convert by Lami Chemeda" />
+    <meta property="og:description" content="Convert 160+ global currencies with live exchange rates. Developed by Lami Chemeda, Department of Information Technology graduate and Software Developer at Otech." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Currency Converter — FX Convert by Lami Chemeda" />
+    <meta name="twitter:description" content="Live currency converter developed by Lami Chemeda, Department of Information Technology graduate and Software Developer at Otech." />
+
+    <!-- Structured Data for Search Engines -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Currency Converter - FX Convert",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Any",
+        "description": "Fast, live currency converter and exchange rate tracker for 160+ global currencies, developed by Lami Chemeda.",
+        "author": {
+          "@type": "Person",
+          "name": "Lami Chemeda",
+          "jobTitle": "Software Developer",
+          "alumniOf": {
+            "@type": "EducationalOrganization",
+            "name": "Department of Information Technology"
+          },
+          "worksFor": {
+            "@type": "Organization",
+            "name": "Otech"
+          },
+          "description": "Graduate of the Department of Information Technology and currently working as a Software Developer at Otech."
+        }
+      }
+    </script>
+
+    <!-- The `react-native-web` recommended style reset -->
     <style id="expo-reset">
-      /* These styles make the body full-height */
       html,
       body {
         height: 100%;
+        background-color: #090e1a;
       }
-      /* These styles disable body scrolling if you are using <ScrollView> */
       body {
         overflow: hidden;
       }
-      /* These styles make the root element full-height */
       #root {
         display: flex;
         height: 100%;
         flex: 1;
       }
     </style>
+  </head>
+
+  <body>
+    <noscript>
+      You need to enable JavaScript to run Currency Converter.
+    </noscript>
+    <div id="root"></div>
     <script>
-      // The browser can offer installation before the app has loaded, so keep
-      // the event for components/InstallAppBanner.tsx to use.
       window.addEventListener('beforeinstallprompt', function (event) {
         event.preventDefault();
         window.deferredInstallPrompt = event;
         window.dispatchEvent(new Event('installpromptready'));
       });
-
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
           navigator.serviceWorker.register('/sw.js').catch(function () {});
-          // Files fetched before the service worker took over are not cached
-          // yet. Send it the list so the app also opens offline.
-          navigator.serviceWorker.ready.then(function (registration) {
-            setTimeout(function () {
-              registration.active.postMessage({
-                type: 'CACHE_ASSETS',
-                urls: performance.getEntriesByType('resource').map(function (entry) {
-                  return entry.name;
-                }),
-              });
-            }, 3000);
-          });
         });
       }
     </script>
-  </head>
-
-  <body>
-    <noscript>
-      You need to enable JavaScript to run this app.
-    </noscript>
-    <!-- The root element for your Expo app. -->
-    <div id="root"></div>
   </body>
 </html>

@@ -9,9 +9,11 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.lamichemeda.currencyconverter"
     },
     "android": {
+      "package": "com.lamichemeda.currencyconverter",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -20,7 +22,11 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "name": "Currency Converter - FX Convert",
+      "shortName": "FX Convert",
+      "description": "Fast, live currency converter for 160+ global currencies. Developed by Lami Chemeda, Department of Information Technology graduate and Software Developer at Otech.",
+      "themeColor": "#10B981",
+      "favicon": "./public/icon-192.png"
     },
     "plugins": [
       "expo-router",

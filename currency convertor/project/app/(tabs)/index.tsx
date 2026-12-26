@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CurrencyBadge } from '@/components/CurrencyBadge';
 import { CurrencyPickerModal } from '@/components/CurrencyPickerModal';
+import { InstallAppBanner } from '@/components/InstallAppBanner';
 import {
   convertCurrency,
   formatCurrencyAmount,
@@ -195,6 +196,8 @@ export default function ConverterScreen() {
             </Pressable>
           </View>
         </View>
+
+        <InstallAppBanner />
 
         {error && (
           <Pressable

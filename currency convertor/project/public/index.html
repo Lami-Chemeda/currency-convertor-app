@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>%WEB_TITLE%</title>
+    <meta name="description" content="Free currency converter with up-to-date exchange rates. Convert USD, EUR, GBP, JPY and more, and install it on your phone or computer." />
+    <meta name="theme-color" content="#059669" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Currency" />
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <script>
+      // The browser can offer installation before the app has loaded, so keep
+      // the event for components/InstallAppBanner.tsx to use.
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        window.deferredInstallPrompt = event;
+        window.dispatchEvent(new Event('installpromptready'));
+      });
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+          // Files fetched before the service worker took over are not cached
+          // yet. Send it the list so the app also opens offline.
+          navigator.serviceWorker.ready.then(function (registration) {
+            setTimeout(function () {
+              registration.active.postMessage({
+                type: 'CACHE_ASSETS',
+                urls: performance.getEntriesByType('resource').map(function (entry) {
+                  return entry.name;
+                }),
+              });
+            }, 3000);
+          });
+        });
+      }
+    </script>
+  </head>
+
+  <body>
+    <noscript>
+      You need to enable JavaScript to run this app.
+    </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  </body>
+</html>

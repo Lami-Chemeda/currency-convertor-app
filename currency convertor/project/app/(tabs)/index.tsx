@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -17,22 +18,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CurrencyBadge } from '@/components/CurrencyBadge';
 import { CurrencyPickerModal } from '@/components/CurrencyPickerModal';
+import { HistoryModal } from '@/components/HistoryModal';
 import { InstallAppBanner } from '@/components/InstallAppBanner';
+import { RateAlertModal } from '@/components/RateAlertModal';
+import { RateChartModal } from '@/components/RateChartModal';
 import {
   convertCurrency,
+  evaluateAmountExpression,
   formatCurrencyAmount,
   getCrossRate,
   getCurrencyInfo,
 } from '@/constants/currencies';
-import { useCurrencyContext } from '@/hooks/useCurrencyContext';
+import { getPairAlertKey, useCurrencyContext } from '@/hooks/useCurrencyContext';
 
 const QUICK_AMOUNTS = ['10', '50', '100', '500', '1000'];
+const FEE_OPTIONS = [0, 1, 2, 3];
 
 const KEYPAD_ROWS = [
-  ['7', '8', '9'],
-  ['4', '5', '6'],
-  ['1', '2', '3'],
-  ['.', '0', 'BACK'],
+  ['7', '8', '9', '+'],
+  ['4', '5', '6', '-'],
+  ['1', '2', '3', 'BACK'],
+  ['.', '0', 'CLEAR', '='],
 ];
 
 function triggerHaptic(style = Haptics.ImpactFeedbackStyle.Light) {
@@ -47,8 +53,21 @@ export default function ConverterScreen() {
     loading,
     error,
     lastUpdated,
+    usingSavedCache,
     refreshRates,
     favorites,
+    currencyFrom,
+    currencyTo,
+    setCurrencyFrom,
+    setCurrencyTo,
+    swapCurrencies,
+    feePercent,
+    setFeePercent,
+    rateAlerts,
+    setRateAlert,
+    removeRateAlert,
+    history,
+    addHistoryEntry,
     palette,
     toggleTheme,
   } = useCurrencyContext();
@@ -57,9 +76,11 @@ export default function ConverterScreen() {
   const isCompact = height < 740;
 
   const [amount, setAmount] = useState('100');
-  const [currencyFrom, setCurrencyFrom] = useState('USD');
-  const [currencyTo, setCurrencyTo] = useState('EUR');
   const [pickerTarget, setPickerTarget] = useState<'from' | 'to' | null>(null);
+  const [showChart, setShowChart] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const fromInfo = useMemo(() => getCurrencyInfo(currencyFrom), [currencyFrom]);
   const toInfo = useMemo(() => getCurrencyInfo(currencyTo), [currencyTo]);
@@ -69,47 +90,129 @@ export default function ConverterScreen() {
     [currencyFrom, currencyTo, rates]
   );
 
-  const convertedValue = useMemo(
-    () => convertCurrency(amount || '0', currencyFrom, currencyTo, rates),
-    [amount, currencyFrom, currencyTo, rates]
+  const activeTargetRate = rateAlerts[getPairAlertKey(currencyFrom, currencyTo)] ?? null;
+  const isTargetReached = Boolean(
+    unitRate !== null && activeTargetRate !== null && unitRate >= activeTargetRate
   );
 
+  const evaluatedInput = useMemo(
+    () => evaluateAmountExpression(amount || '0'),
+    [amount]
+  );
+
+  const hasExpression = /[+-]/.test(amount.replace(/^-/, ''));
+
+  const convertedValue = useMemo(
+    () => convertCurrency(amount || '0', currencyFrom, currencyTo, rates, feePercent),
+    [amount, currencyFrom, currencyTo, rates, feePercent]
+  );
+
+  const saveCurrentToHistory = (inputText = amount) => {
+    const val = convertCurrency(inputText || '0', currencyFrom, currencyTo, rates, feePercent);
+    const evalNum = evaluateAmountExpression(inputText || '0');
+    if (val === null || evalNum === null || evalNum <= 0 || unitRate === null) return;
+    addHistoryEntry({
+      amount: formatCurrencyAmount(evalNum),
+      from: currencyFrom,
+      to: currencyTo,
+      result: formatCurrencyAmount(val),
+      rate: unitRate,
+      feePercent,
+    });
+  };
+
   const handleTextChange = (text: string) => {
-    const cleaned = text.replace(/[^0-9.]/g, '');
-    const parts = cleaned.split('.');
-    if (parts.length > 2) return;
-    if (parts[1] && parts[1].length > 4) return;
+    const cleaned = text.replace(/[^0-9.+-]/g, '');
     setAmount(cleaned);
   };
 
   const handleKeypadPress = (key: string) => {
     triggerHaptic();
+    if (key === 'CLEAR') {
+      setAmount('');
+      return;
+    }
     if (key === 'BACK') {
       setAmount((prev) => (prev.length <= 1 ? '' : prev.slice(0, -1)));
       return;
     }
+    if (key === '=') {
+      const evaluated = evaluateAmountExpression(amount);
+      if (evaluated !== null) {
+        const formatted = String(Number(evaluated.toFixed(4)));
+        setAmount(formatted);
+        saveCurrentToHistory(formatted);
+      }
+      return;
+    }
     setAmount((prev) => {
+      if (key === '+' || key === '-') {
+        if (!prev) return key === '-' ? '-' : prev;
+        const lastChar = prev[prev.length - 1];
+        if (lastChar === '+' || lastChar === '-') {
+          return prev.slice(0, -1) + key;
+        }
+        return prev + key;
+      }
       if (key === '.') {
-        if (prev.includes('.')) return prev;
-        return prev === '' ? '0.' : prev + '.';
+        const lastSegment = prev.split(/[+-]/).pop() ?? '';
+        if (lastSegment.includes('.')) return prev;
+        return prev === '' || /[+-]$/.test(prev) ? prev + '0.' : prev + '.';
       }
       if (prev === '0') return key;
-      if (prev.length >= 12) return prev;
-      const [, decimals] = prev.split('.');
-      if (decimals && decimals.length >= 4) return prev;
+      if (prev.length >= 16) return prev;
       return prev + key;
     });
   };
 
-  const handleClear = () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    setAmount('');
-  };
-
   const handleSwap = () => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    setCurrencyFrom(currencyTo);
-    setCurrencyTo(currencyFrom);
+    swapCurrencies();
+  };
+
+  const cycleFee = () => {
+    triggerHaptic();
+    const idx = FEE_OPTIONS.indexOf(feePercent);
+    const next = FEE_OPTIONS[(idx + 1) % FEE_OPTIONS.length];
+    setFeePercent(next);
+  };
+
+  const buildSummaryText = () => {
+    const inVal = evaluatedInput ?? 0;
+    const outVal = convertedValue ?? 0;
+    const ratePart = unitRate ? ` (1 ${currencyFrom} = ${unitRate.toFixed(4)} ${currencyTo})` : '';
+    const feePart = feePercent > 0 ? ` [${feePercent}% fee applied]` : '';
+    return `${formatCurrencyAmount(inVal)} ${currencyFrom} = ${formatCurrencyAmount(outVal)} ${currencyTo}${ratePart}${feePart}`;
+  };
+
+  const handleCopy = async () => {
+    triggerHaptic();
+    const text = buildSummaryText();
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+      }
+      saveCurrentToHistory();
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
+  };
+
+  const handleShare = async () => {
+    triggerHaptic();
+    const text = buildSummaryText();
+    try {
+      saveCurrentToHistory();
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: 'Currency Conversion', text });
+      } else {
+        await Share.share({ message: text });
+      }
+    } catch {
+      // User dismissed share sheet
+    }
   };
 
   const quickCompareCodes = useMemo(
@@ -117,8 +220,57 @@ export default function ConverterScreen() {
     [favorites, currencyFrom, rates]
   );
 
-  const cardPadding = isCompact ? 10 : 14;
-  const keyHeight = isCompact ? 36 : 44;
+  const handleShortcutKey = useCallback(
+    (key: string) => {
+      if (key === 'Enter') {
+        handleKeypadPress('=');
+      } else if (key === 'Escape') {
+        handleKeypadPress('CLEAR');
+      } else if (key === 'Backspace') {
+        handleKeypadPress('BACK');
+      } else if (key === 's' || key === 'S') {
+        handleSwap();
+      } else if (/^[0-9.+-]$/.test(key)) {
+        handleKeypadPress(key);
+      }
+    },
+    [amount, currencyFrom, currencyTo, unitRate, feePercent]
+  );
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (pickerTarget !== null || showChart || showHistory || showAlertModal) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          handleShortcutKey('Enter');
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          handleShortcutKey('Escape');
+        }
+        return;
+      }
+      if (
+        event.key === 'Enter' ||
+        event.key === 'Escape' ||
+        event.key === 'Backspace' ||
+        event.key === 's' ||
+        event.key === 'S' ||
+        /^[0-9.+-]$/.test(event.key)
+      ) {
+        event.preventDefault();
+        handleShortcutKey(event.key);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleShortcutKey, pickerTarget, showChart, showHistory, showAlertModal]);
+
+  const cardPadding = isCompact ? 10 : 13;
+  const keyHeight = isCompact ? 35 : 42;
 
   return (
     <SafeAreaView
@@ -159,7 +311,9 @@ export default function ConverterScreen() {
                   {loading
                     ? 'Updating rates...'
                     : error
-                    ? 'Offline snapshot'
+                    ? usingSavedCache
+                      ? `Offline • Saved ${lastUpdated ?? ''}`
+                      : 'Offline snapshot'
                     : `Live • ${lastUpdated ?? 'now'}`}
                 </Text>
               </View>
@@ -167,6 +321,27 @@ export default function ConverterScreen() {
           </View>
 
           <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => {
+                triggerHaptic();
+                setShowHistory(true);
+              }}
+              style={({ pressed }) => [
+                styles.iconBtn,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+              accessibilityLabel="Open conversion history"
+            >
+              <Ionicons name="time-outline" size={16} color={palette.text} />
+              {history.length > 0 && (
+                <View style={[styles.historyDot, { backgroundColor: palette.accent }]} />
+              )}
+            </Pressable>
+
             <Pressable
               onPress={() => {
                 triggerHaptic();
@@ -234,7 +409,7 @@ export default function ConverterScreen() {
         )}
 
         {/* Converter Cards */}
-        <View style={styles.cardsBlock}>
+        <View>
           {/* FROM Card */}
           <View
             style={[
@@ -246,12 +421,14 @@ export default function ConverterScreen() {
               },
             ]}
           >
-            <View style={[styles.cardTopRow, { marginBottom: isCompact ? 6 : 8 }]}>
+            <View style={[styles.cardTopRow, { marginBottom: isCompact ? 5 : 7 }]}>
               <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
                 YOU SEND
               </Text>
               <Text style={[styles.currencySubName, { color: palette.textMuted }]}>
-                {fromInfo.name}
+                {hasExpression && evaluatedInput !== null
+                  ? `= ${formatCurrencyAmount(evaluatedInput)} ${currencyFrom}`
+                  : fromInfo.name}
               </Text>
             </View>
 
@@ -282,7 +459,7 @@ export default function ConverterScreen() {
                 keyboardType="decimal-pad"
                 style={[
                   styles.amountInput,
-                  { color: palette.text, fontSize: isCompact ? 24 : 28 },
+                  { color: palette.text, fontSize: isCompact ? 23 : 27 },
                 ]}
                 selectTextOnFocus
               />
@@ -293,7 +470,7 @@ export default function ConverterScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={[
                 styles.quickChipRow,
-                { marginTop: isCompact ? 8 : 10 },
+                { marginTop: isCompact ? 7 : 9 },
               ]}
             >
               {QUICK_AMOUNTS.map((preset) => {
@@ -360,13 +537,53 @@ export default function ConverterScreen() {
               },
             ]}
           >
-            <View style={[styles.cardTopRow, { marginBottom: isCompact ? 6 : 8 }]}>
+            <View style={[styles.cardTopRow, { marginBottom: isCompact ? 5 : 7 }]}>
               <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
-                RECIPIENT GETS
+                {feePercent > 0 ? `AFTER ${feePercent}% FEE` : 'RECIPIENT GETS'}
               </Text>
-              <Text style={[styles.currencySubName, { color: palette.textMuted }]}>
-                {toInfo.name}
-              </Text>
+              <View style={styles.resultActions}>
+                <Pressable
+                  onPress={handleCopy}
+                  style={({ pressed }) => [
+                    styles.miniActionBtn,
+                    {
+                      backgroundColor: copied ? palette.accentSoft : palette.surfaceAlt,
+                      borderColor: copied ? palette.accent : palette.border,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                  accessibilityLabel="Copy conversion result"
+                >
+                  <Ionicons
+                    name={copied ? 'checkmark' : 'copy-outline'}
+                    size={12}
+                    color={copied ? palette.accent : palette.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.miniActionText,
+                      { color: copied ? palette.accent : palette.textMuted },
+                    ]}
+                  >
+                    {copied ? 'Copied' : 'Copy'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={handleShare}
+                  style={({ pressed }) => [
+                    styles.miniActionBtn,
+                    {
+                      backgroundColor: palette.surfaceAlt,
+                      borderColor: palette.border,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                  accessibilityLabel="Share conversion result"
+                >
+                  <Ionicons name="share-social-outline" size={12} color={palette.textMuted} />
+                </Pressable>
+              </View>
             </View>
 
             <View style={styles.cardInputRow}>
@@ -388,11 +605,11 @@ export default function ConverterScreen() {
                 <Ionicons name="chevron-down" size={14} color={palette.textMuted} />
               </Pressable>
 
-              <View style={styles.resultBox}>
+              <Pressable onPress={handleCopy} style={styles.resultBox}>
                 <Text
                   style={[
                     styles.resultText,
-                    { color: palette.accent, fontSize: isCompact ? 22 : 26 },
+                    { color: palette.accent, fontSize: isCompact ? 22 : 25 },
                   ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
@@ -401,7 +618,7 @@ export default function ConverterScreen() {
                     ? `${toInfo.symbol} ${formatCurrencyAmount(convertedValue)}`
                     : `${toInfo.symbol} 0.00`}
                 </Text>
-              </View>
+              </Pressable>
             </View>
 
             <View
@@ -409,17 +626,101 @@ export default function ConverterScreen() {
                 styles.rateStrip,
                 {
                   borderTopColor: palette.border,
-                  marginTop: isCompact ? 8 : 10,
+                  marginTop: isCompact ? 7 : 9,
                   paddingTop: isCompact ? 6 : 8,
                 },
               ]}
             >
-              <View style={styles.rateBadge}>
-                <Ionicons name="trending-up" size={13} color={palette.accent} />
-                <Text style={[styles.rateLabel, { color: palette.textMuted }]}>
-                  Mid-market rate
-                </Text>
+              <View style={styles.rateLeftActions}>
+                <Pressable
+                  onPress={cycleFee}
+                  style={({ pressed }) => [
+                    styles.ratePillBtn,
+                    {
+                      backgroundColor:
+                        feePercent > 0 ? palette.accentSoft : palette.surfaceAlt,
+                      borderColor: feePercent > 0 ? palette.accent : palette.border,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.ratePillText,
+                      { color: feePercent > 0 ? palette.accent : palette.textMuted },
+                    ]}
+                  >
+                    Fee: {feePercent}%
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    triggerHaptic();
+                    setShowChart(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.ratePillBtn,
+                    {
+                      backgroundColor: palette.surfaceAlt,
+                      borderColor: palette.border,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name="trending-up" size={12} color={palette.accent} />
+                  <Text style={[styles.ratePillText, { color: palette.text }]}>
+                    Chart
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    triggerHaptic();
+                    setShowAlertModal(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.ratePillBtn,
+                    {
+                      backgroundColor: isTargetReached
+                        ? palette.accentSoft
+                        : activeTargetRate
+                        ? palette.surfaceAlt
+                        : palette.surfaceAlt,
+                      borderColor: isTargetReached
+                        ? palette.accent
+                        : activeTargetRate
+                        ? palette.secondary
+                        : palette.border,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                  accessibilityLabel="Set target rate alert"
+                >
+                  <Ionicons
+                    name={isTargetReached ? 'notifications' : 'notifications-outline'}
+                    size={12}
+                    color={
+                      isTargetReached
+                        ? palette.accent
+                        : activeTargetRate
+                        ? palette.secondary
+                        : palette.textMuted
+                    }
+                  />
+                  {activeTargetRate !== null && (
+                    <Text
+                      style={[
+                        styles.ratePillText,
+                        { color: isTargetReached ? palette.accent : palette.text },
+                      ]}
+                    >
+                      {isTargetReached ? 'Hit!' : activeTargetRate.toFixed(2)}
+                    </Text>
+                  )}
+                </Pressable>
               </View>
+
               <Text style={[styles.rateValue, { color: palette.text }]}>
                 {unitRate !== null
                   ? `1 ${currencyFrom} = ${unitRate.toFixed(4)} ${currencyTo}`
@@ -433,7 +734,13 @@ export default function ConverterScreen() {
         {quickCompareCodes.length > 0 && (
           <View style={styles.compareRow}>
             {quickCompareCodes.map((code) => {
-              const val = convertCurrency(amount || '0', currencyFrom, code, rates);
+              const val = convertCurrency(
+                amount || '0',
+                currencyFrom,
+                code,
+                rates,
+                feePercent
+              );
               const isTarget = code === currencyTo;
               return (
                 <Pressable
@@ -447,7 +754,7 @@ export default function ConverterScreen() {
                     {
                       backgroundColor: isTarget ? palette.accentSoft : palette.surface,
                       borderColor: isTarget ? palette.accent : palette.border,
-                      padding: isCompact ? 7 : 9,
+                      padding: isCompact ? 6 : 8,
                       opacity: pressed ? 0.8 : 1,
                     },
                   ]}
@@ -473,76 +780,87 @@ export default function ConverterScreen() {
           </View>
         )}
 
-        {/* Tactile Numeric Keypad */}
+        {/* 4x4 Tactile Calculator Keypad (+, -, =, Clear, Backspace) */}
         <View
           style={[
             styles.keypadCard,
             {
               backgroundColor: palette.surface,
               borderColor: palette.border,
-              padding: isCompact ? 9 : 12,
+              padding: isCompact ? 8 : 10,
             },
           ]}
         >
-          <View style={[styles.keypadHeader, { marginBottom: isCompact ? 6 : 8 }]}>
-            <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
-              KEYPAD
-            </Text>
-            <Pressable
-              onPress={handleClear}
-              style={({ pressed }) => [
-                styles.clearPill,
-                {
-                  backgroundColor: palette.dangerSoft,
-                  opacity: pressed ? 0.75 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.clearPillText, { color: palette.danger }]}>
-                Clear
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={[styles.keypadGrid, { gap: isCompact ? 6 : 8 }]}>
+          <View style={[styles.keypadGrid, { gap: isCompact ? 5 : 7 }]}>
             {KEYPAD_ROWS.map((row, rowIndex) => (
               <View
                 key={rowIndex}
-                style={[styles.keypadRow, { gap: isCompact ? 6 : 8 }]}
+                style={[styles.keypadRow, { gap: isCompact ? 5 : 7 }]}
               >
-                {row.map((key) => (
-                  <Pressable
-                    key={key}
-                    onPress={() => handleKeypadPress(key)}
-                    style={({ pressed }) => [
-                      styles.keypadKey,
-                      {
-                        height: keyHeight,
-                        backgroundColor: pressed
-                          ? palette.keypadPress
-                          : palette.keypadBg,
-                        borderColor: palette.border,
-                      },
-                    ]}
-                  >
-                    {key === 'BACK' ? (
-                      <Ionicons
-                        name="backspace-outline"
-                        size={isCompact ? 18 : 20}
-                        color={palette.text}
-                      />
-                    ) : (
-                      <Text
-                        style={[
-                          styles.keypadKeyText,
-                          { color: palette.text, fontSize: isCompact ? 18 : 20 },
-                        ]}
-                      >
-                        {key}
-                      </Text>
-                    )}
-                  </Pressable>
-                ))}
+                {row.map((key) => {
+                  const isEqual = key === '=';
+                  const isClear = key === 'CLEAR';
+                  const isOp = key === '+' || key === '-';
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => handleKeypadPress(key)}
+                      style={({ pressed }) => [
+                        styles.keypadKey,
+                        {
+                          height: keyHeight,
+                          backgroundColor: isEqual
+                            ? palette.accent
+                            : isClear
+                            ? palette.dangerSoft
+                            : isOp
+                            ? palette.accentSoft
+                            : pressed
+                            ? palette.keypadPress
+                            : palette.keypadBg,
+                          borderColor: isEqual
+                            ? palette.accent
+                            : isClear
+                            ? palette.danger
+                            : isOp
+                            ? palette.accent
+                            : palette.border,
+                          opacity: pressed ? 0.82 : 1,
+                        },
+                      ]}
+                    >
+                      {key === 'BACK' ? (
+                        <Ionicons
+                          name="backspace-outline"
+                          size={isCompact ? 18 : 20}
+                          color={palette.text}
+                        />
+                      ) : (
+                        <Text
+                          style={[
+                            styles.keypadKeyText,
+                            {
+                              color: isEqual
+                                ? '#FFFFFF'
+                                : isClear
+                                ? palette.danger
+                                : isOp
+                                ? palette.accent
+                                : palette.text,
+                              fontSize: isClear
+                                ? 12
+                                : isCompact
+                                ? 18
+                                : 20,
+                            },
+                          ]}
+                        >
+                          {isClear ? 'C' : key}
+                        </Text>
+                      )}
+                    </Pressable>
+                  );
+                })}
               </View>
             ))}
           </View>
@@ -568,6 +886,35 @@ export default function ConverterScreen() {
         }}
         onClose={() => setPickerTarget(null)}
       />
+
+      <RateChartModal
+        visible={showChart}
+        from={currencyFrom}
+        to={currencyTo}
+        onClose={() => setShowChart(false)}
+      />
+
+      <HistoryModal
+        visible={showHistory}
+        onSelectEntry={(entry) => {
+          setCurrencyFrom(entry.from);
+          setCurrencyTo(entry.to);
+          setFeePercent(entry.feePercent);
+          setAmount(entry.amount.replace(/,/g, ''));
+        }}
+        onClose={() => setShowHistory(false)}
+      />
+
+      <RateAlertModal
+        visible={showAlertModal}
+        from={currencyFrom}
+        to={currencyTo}
+        currentRate={unitRate}
+        existingTarget={activeTargetRate}
+        onSave={(target) => setRateAlert(currencyFrom, currencyTo, target)}
+        onRemove={() => removeRateAlert(currencyFrom, currencyTo)}
+        onClose={() => setShowAlertModal(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -592,7 +939,7 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
   logoBadge: {
     width: 36,
@@ -608,7 +955,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   appTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
@@ -629,22 +976,30 @@ const styles = StyleSheet.create({
   },
   headerActions: {
     flexDirection: 'row',
-    gap: 7,
+    gap: 6,
   },
   iconBtn: {
-    width: 34,
-    height: 34,
+    width: 33,
+    height: 33,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  historyDot: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 10,
     borderWidth: 1,
   },
@@ -652,9 +1007,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '500',
     flex: 1,
-  },
-  cardsBlock: {
-    gap: 0,
   },
   card: {
     borderRadius: 16,
@@ -673,6 +1025,24 @@ const styles = StyleSheet.create({
   currencySubName: {
     fontSize: 11,
     fontWeight: '500',
+  },
+  resultActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  miniActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  miniActionText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   cardInputRow: {
     flexDirection: 'row',
@@ -732,8 +1102,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   swapButton: {
-    width: 36,
-    height: 36,
+    width: 35,
+    height: 35,
     borderRadius: 18,
     borderWidth: 3,
     alignItems: 'center',
@@ -749,15 +1119,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: 1,
+    gap: 6,
   },
-  rateBadge: {
+  rateLeftActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
-  rateLabel: {
-    fontSize: 11,
-    fontWeight: '500',
+  ratePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  ratePillText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   rateValue: {
     fontSize: 11,
@@ -791,20 +1171,6 @@ const styles = StyleSheet.create({
   keypadCard: {
     borderRadius: 16,
     borderWidth: 1,
-  },
-  keypadHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  clearPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 9,
-  },
-  clearPillText: {
-    fontSize: 11,
-    fontWeight: '700',
   },
   keypadGrid: {},
   keypadRow: {

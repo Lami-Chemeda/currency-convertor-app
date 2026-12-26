@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -50,6 +52,9 @@ export default function ConverterScreen() {
     palette,
     toggleTheme,
   } = useCurrencyContext();
+
+  const { height } = useWindowDimensions();
+  const isCompact = height < 740;
 
   const [amount, setAmount] = useState('100');
   const [currencyFrom, setCurrencyFrom] = useState('USD');
@@ -112,21 +117,32 @@ export default function ConverterScreen() {
     [favorites, currencyFrom, rates]
   );
 
+  const cardPadding = isCompact ? 10 : 14;
+  const keyHeight = isCompact ? 36 : 44;
+
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: palette.background }]}
       edges={['top']}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        style={styles.flexOne}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingVertical: isCompact ? 6 : 10, gap: isCompact ? 6 : 8 },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {/* Top App Header */}
         <View style={styles.topBar}>
           <View style={styles.brandRow}>
-            <View style={[styles.logoBadge, { backgroundColor: palette.accent }]}>
-              <Ionicons name="swap-horizontal" size={18} color="#FFFFFF" />
+            <View style={[styles.logoBadge, { borderColor: palette.border }]}>
+              <Image
+                source={require('@/assets/images/icon.png')}
+                style={styles.logoImage}
+                resizeMode="cover"
+              />
             </View>
             <View>
               <Text style={[styles.appTitle, { color: palette.text }]}>
@@ -169,7 +185,7 @@ export default function ConverterScreen() {
               {loading ? (
                 <ActivityIndicator size="small" color={palette.accent} />
               ) : (
-                <Ionicons name="refresh" size={17} color={palette.text} />
+                <Ionicons name="refresh" size={16} color={palette.text} />
               )}
             </Pressable>
 
@@ -190,7 +206,7 @@ export default function ConverterScreen() {
             >
               <Ionicons
                 name={palette.isDark ? 'sunny-outline' : 'moon-outline'}
-                size={17}
+                size={16}
                 color={palette.text}
               />
             </Pressable>
@@ -210,181 +226,206 @@ export default function ConverterScreen() {
               },
             ]}
           >
-            <Ionicons name="cloud-offline-outline" size={15} color={palette.danger} />
-            <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text>
+            <Ionicons name="cloud-offline-outline" size={14} color={palette.danger} />
+            <Text style={[styles.errorText, { color: palette.danger }]} numberOfLines={1}>
+              {error}
+            </Text>
           </Pressable>
         )}
 
-        {/* FROM Card */}
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-            },
-          ]}
-        >
-          <View style={styles.cardTopRow}>
-            <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
-              YOU SEND
-            </Text>
-            <Text style={[styles.currencySubName, { color: palette.textMuted }]}>
-              {fromInfo.name}
-            </Text>
-          </View>
-
-          <View style={styles.cardInputRow}>
-            <Pressable
-              onPress={() => setPickerTarget('from')}
-              style={({ pressed }) => [
-                styles.currencyPill,
-                {
-                  backgroundColor: palette.surfaceAlt,
-                  borderColor: palette.border,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <CurrencyBadge code={currencyFrom} size="sm" />
-              <Text style={[styles.pillCode, { color: palette.text }]}>
-                {currencyFrom}
-              </Text>
-              <Ionicons name="chevron-down" size={15} color={palette.textMuted} />
-            </Pressable>
-
-            <TextInput
-              value={amount}
-              onChangeText={handleTextChange}
-              placeholder="0"
-              placeholderTextColor={palette.textMuted}
-              keyboardType="decimal-pad"
-              style={[styles.amountInput, { color: palette.text }]}
-              selectTextOnFocus
-            />
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.quickChipRow}
-          >
-            {QUICK_AMOUNTS.map((preset) => {
-              const isActive = amount === preset;
-              return (
-                <Pressable
-                  key={preset}
-                  onPress={() => {
-                    triggerHaptic();
-                    setAmount(preset);
-                  }}
-                  style={({ pressed }) => [
-                    styles.quickChip,
-                    {
-                      backgroundColor: isActive
-                        ? palette.accentSoft
-                        : palette.surfaceAlt,
-                      borderColor: isActive ? palette.accent : palette.border,
-                      opacity: pressed ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.quickChipText,
-                      { color: isActive ? palette.accent : palette.textMuted },
-                    ]}
-                  >
-                    {fromInfo.symbol}
-                    {Number(preset).toLocaleString()}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* Floating Swap Button */}
-        <View style={styles.swapWrapper}>
-          <Pressable
-            onPress={handleSwap}
-            style={({ pressed }) => [
-              styles.swapButton,
+        {/* Converter Cards */}
+        <View style={styles.cardsBlock}>
+          {/* FROM Card */}
+          <View
+            style={[
+              styles.card,
               {
-                backgroundColor: palette.accent,
-                borderColor: palette.background,
-                transform: [{ scale: pressed ? 0.92 : 1 }],
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                padding: cardPadding,
               },
             ]}
-            accessibilityLabel="Swap currencies"
           >
-            <Ionicons name="swap-vertical" size={20} color="#FFFFFF" />
-          </Pressable>
-        </View>
+            <View style={[styles.cardTopRow, { marginBottom: isCompact ? 6 : 8 }]}>
+              <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
+                YOU SEND
+              </Text>
+              <Text style={[styles.currencySubName, { color: palette.textMuted }]}>
+                {fromInfo.name}
+              </Text>
+            </View>
 
-        {/* TO Card */}
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.accent,
-            },
-          ]}
-        >
-          <View style={styles.cardTopRow}>
-            <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
-              RECIPIENT GETS
-            </Text>
-            <Text style={[styles.currencySubName, { color: palette.textMuted }]}>
-              {toInfo.name}
-            </Text>
+            <View style={styles.cardInputRow}>
+              <Pressable
+                onPress={() => setPickerTarget('from')}
+                style={({ pressed }) => [
+                  styles.currencyPill,
+                  {
+                    backgroundColor: palette.surfaceAlt,
+                    borderColor: palette.border,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <CurrencyBadge code={currencyFrom} size="sm" />
+                <Text style={[styles.pillCode, { color: palette.text }]}>
+                  {currencyFrom}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color={palette.textMuted} />
+              </Pressable>
+
+              <TextInput
+                value={amount}
+                onChangeText={handleTextChange}
+                placeholder="0"
+                placeholderTextColor={palette.textMuted}
+                keyboardType="decimal-pad"
+                style={[
+                  styles.amountInput,
+                  { color: palette.text, fontSize: isCompact ? 24 : 28 },
+                ]}
+                selectTextOnFocus
+              />
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.quickChipRow,
+                { marginTop: isCompact ? 8 : 10 },
+              ]}
+            >
+              {QUICK_AMOUNTS.map((preset) => {
+                const isActive = amount === preset;
+                return (
+                  <Pressable
+                    key={preset}
+                    onPress={() => {
+                      triggerHaptic();
+                      setAmount(preset);
+                    }}
+                    style={({ pressed }) => [
+                      styles.quickChip,
+                      {
+                        backgroundColor: isActive
+                          ? palette.accentSoft
+                          : palette.surfaceAlt,
+                        borderColor: isActive ? palette.accent : palette.border,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.quickChipText,
+                        { color: isActive ? palette.accent : palette.textMuted },
+                      ]}
+                    >
+                      {fromInfo.symbol}
+                      {Number(preset).toLocaleString()}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
 
-          <View style={styles.cardInputRow}>
+          {/* Floating Swap Button */}
+          <View style={styles.swapWrapper}>
             <Pressable
-              onPress={() => setPickerTarget('to')}
+              onPress={handleSwap}
               style={({ pressed }) => [
-                styles.currencyPill,
+                styles.swapButton,
                 {
-                  backgroundColor: palette.surfaceAlt,
-                  borderColor: palette.border,
-                  opacity: pressed ? 0.8 : 1,
+                  backgroundColor: palette.accent,
+                  borderColor: palette.background,
+                  transform: [{ scale: pressed ? 0.92 : 1 }],
+                },
+              ]}
+              accessibilityLabel="Swap currencies"
+            >
+              <Ionicons name="swap-vertical" size={18} color="#FFFFFF" />
+            </Pressable>
+          </View>
+
+          {/* TO Card */}
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.accent,
+                padding: cardPadding,
+              },
+            ]}
+          >
+            <View style={[styles.cardTopRow, { marginBottom: isCompact ? 6 : 8 }]}>
+              <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
+                RECIPIENT GETS
+              </Text>
+              <Text style={[styles.currencySubName, { color: palette.textMuted }]}>
+                {toInfo.name}
+              </Text>
+            </View>
+
+            <View style={styles.cardInputRow}>
+              <Pressable
+                onPress={() => setPickerTarget('to')}
+                style={({ pressed }) => [
+                  styles.currencyPill,
+                  {
+                    backgroundColor: palette.surfaceAlt,
+                    borderColor: palette.border,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <CurrencyBadge code={currencyTo} size="sm" />
+                <Text style={[styles.pillCode, { color: palette.text }]}>
+                  {currencyTo}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color={palette.textMuted} />
+              </Pressable>
+
+              <View style={styles.resultBox}>
+                <Text
+                  style={[
+                    styles.resultText,
+                    { color: palette.accent, fontSize: isCompact ? 22 : 26 },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {convertedValue !== null
+                    ? `${toInfo.symbol} ${formatCurrencyAmount(convertedValue)}`
+                    : `${toInfo.symbol} 0.00`}
+                </Text>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.rateStrip,
+                {
+                  borderTopColor: palette.border,
+                  marginTop: isCompact ? 8 : 10,
+                  paddingTop: isCompact ? 6 : 8,
                 },
               ]}
             >
-              <CurrencyBadge code={currencyTo} size="sm" />
-              <Text style={[styles.pillCode, { color: palette.text }]}>
-                {currencyTo}
-              </Text>
-              <Ionicons name="chevron-down" size={15} color={palette.textMuted} />
-            </Pressable>
-
-            <View style={styles.resultBox}>
-              <Text
-                style={[styles.resultText, { color: palette.accent }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {convertedValue !== null
-                  ? `${toInfo.symbol} ${formatCurrencyAmount(convertedValue)}`
-                  : `${toInfo.symbol} 0.00`}
+              <View style={styles.rateBadge}>
+                <Ionicons name="trending-up" size={13} color={palette.accent} />
+                <Text style={[styles.rateLabel, { color: palette.textMuted }]}>
+                  Mid-market rate
+                </Text>
+              </View>
+              <Text style={[styles.rateValue, { color: palette.text }]}>
+                {unitRate !== null
+                  ? `1 ${currencyFrom} = ${unitRate.toFixed(4)} ${currencyTo}`
+                  : '--'}
               </Text>
             </View>
-          </View>
-
-          <View style={[styles.rateStrip, { borderTopColor: palette.border }]}>
-            <View style={styles.rateBadge}>
-              <Ionicons name="trending-up" size={14} color={palette.accent} />
-              <Text style={[styles.rateLabel, { color: palette.textMuted }]}>
-                Mid-market rate
-              </Text>
-            </View>
-            <Text style={[styles.rateValue, { color: palette.text }]}>
-              {unitRate !== null
-                ? `1 ${currencyFrom} = ${unitRate.toFixed(4)} ${currencyTo}`
-                : '--'}
-            </Text>
           </View>
         </View>
 
@@ -406,6 +447,7 @@ export default function ConverterScreen() {
                     {
                       backgroundColor: isTarget ? palette.accentSoft : palette.surface,
                       borderColor: isTarget ? palette.accent : palette.border,
+                      padding: isCompact ? 7 : 9,
                       opacity: pressed ? 0.8 : 1,
                     },
                   ]}
@@ -438,10 +480,11 @@ export default function ConverterScreen() {
             {
               backgroundColor: palette.surface,
               borderColor: palette.border,
+              padding: isCompact ? 9 : 12,
             },
           ]}
         >
-          <View style={styles.keypadHeader}>
+          <View style={[styles.keypadHeader, { marginBottom: isCompact ? 6 : 8 }]}>
             <Text style={[styles.cardLabel, { color: palette.textMuted }]}>
               KEYPAD
             </Text>
@@ -461,9 +504,12 @@ export default function ConverterScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.keypadGrid}>
+          <View style={[styles.keypadGrid, { gap: isCompact ? 6 : 8 }]}>
             {KEYPAD_ROWS.map((row, rowIndex) => (
-              <View key={rowIndex} style={styles.keypadRow}>
+              <View
+                key={rowIndex}
+                style={[styles.keypadRow, { gap: isCompact ? 6 : 8 }]}
+              >
                 {row.map((key) => (
                   <Pressable
                     key={key}
@@ -471,6 +517,7 @@ export default function ConverterScreen() {
                     style={({ pressed }) => [
                       styles.keypadKey,
                       {
+                        height: keyHeight,
                         backgroundColor: pressed
                           ? palette.keypadPress
                           : palette.keypadBg,
@@ -481,11 +528,16 @@ export default function ConverterScreen() {
                     {key === 'BACK' ? (
                       <Ionicons
                         name="backspace-outline"
-                        size={20}
+                        size={isCompact ? 18 : 20}
                         color={palette.text}
                       />
                     ) : (
-                      <Text style={[styles.keypadKeyText, { color: palette.text }]}>
+                      <Text
+                        style={[
+                          styles.keypadKeyText,
+                          { color: palette.text, fontSize: isCompact ? 18 : 20 },
+                        ]}
+                      >
                         {key}
                       </Text>
                     )}
@@ -496,25 +548,13 @@ export default function ConverterScreen() {
           </View>
         </View>
 
-        {/* Developer Attribution Footer */}
-        <View
-          style={[
-            styles.creditCard,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-            },
-          ]}
-        >
-          <Ionicons name="code-slash-outline" size={16} color={palette.accent} />
-          <View style={styles.creditTextWrap}>
-            <Text style={[styles.creditTitle, { color: palette.text }]}>
-              Developed by Lami Chemeda
-            </Text>
-            <Text style={[styles.creditSubtitle, { color: palette.textMuted }]}>
-              Dept. of Information Technology Graduate • Software Developer at Otech
-            </Text>
-          </View>
+        {/* Always-Visible Developer Attribution */}
+        <View style={styles.developedRow}>
+          <Ionicons name="code-slash" size={12} color={palette.accent} />
+          <Text style={[styles.developedText, { color: palette.textMuted }]}>
+            Developed by{' '}
+            <Text style={{ color: palette.text, fontWeight: '700' }}>Lami</Text>
+          </Text>
         </View>
       </ScrollView>
 
@@ -536,17 +576,18 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
+  flexOne: {
+    flex: 1,
+  },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 20,
-    gap: 10,
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
   },
   brandRow: {
     flexDirection: 'row',
@@ -554,14 +595,20 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   logoBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: 1,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  logoImage: {
+    width: '100%',
+    height: '100%',
+  },
   appTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
@@ -582,12 +629,12 @@ const styles = StyleSheet.create({
   },
   headerActions: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 7,
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -595,27 +642,28 @@ const styles = StyleSheet.create({
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
     borderWidth: 1,
   },
   errorText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
     flex: 1,
   },
+  cardsBlock: {
+    gap: 0,
+  },
   card: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
-    padding: 14,
   },
   cardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
   },
   cardLabel: {
     fontSize: 10,
@@ -623,7 +671,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
   },
   currencySubName: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
   },
   cardInputRow: {
@@ -635,22 +683,21 @@ const styles = StyleSheet.create({
   currencyPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 13,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 12,
     borderWidth: 1,
-    gap: 7,
+    gap: 6,
   },
   pillCode: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
   amountInput: {
     flex: 1,
-    fontSize: 28,
     fontWeight: '700',
     textAlign: 'right',
-    paddingVertical: 2,
+    paddingVertical: 0,
     fontVariant: ['tabular-nums'],
     minWidth: 0,
   },
@@ -661,42 +708,40 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   resultText: {
-    fontSize: 26,
     fontWeight: '800',
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
   quickChipRow: {
-    marginTop: 12,
-    gap: 7,
+    gap: 6,
   },
   quickChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
     borderWidth: 1,
   },
   quickChipText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   swapWrapper: {
     alignItems: 'center',
-    marginVertical: -22,
+    marginVertical: -15,
     zIndex: 10,
   },
   swapButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
-    shadowRadius: 8,
+    shadowRadius: 6,
     elevation: 6,
   },
   rateStrip: {
@@ -704,8 +749,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: 1,
-    marginTop: 12,
-    paddingTop: 10,
   },
   rateBadge: {
     flexDirection: 'row',
@@ -713,96 +756,79 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   rateLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
   },
   rateValue: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   compareRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 7,
   },
   compareChip: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    padding: 10,
-    gap: 4,
+    gap: 2,
   },
   compareChipTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   compareCode: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   compareVal: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   keypadCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
-    padding: 12,
   },
   keypadHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
   },
   clearPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 9,
   },
   clearPillText: {
     fontSize: 11,
     fontWeight: '700',
   },
-  keypadGrid: {
-    gap: 8,
-  },
+  keypadGrid: {},
   keypadRow: {
     flexDirection: 'row',
-    gap: 8,
   },
   keypadKey: {
     flex: 1,
-    height: 46,
-    borderRadius: 12,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   keypadKeyText: {
-    fontSize: 20,
     fontWeight: '700',
   },
-  creditCard: {
+  developedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 2,
   },
-  creditTextWrap: {
-    flex: 1,
-  },
-  creditTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  creditSubtitle: {
+  developedText: {
     fontSize: 11,
-    marginTop: 1,
+    fontWeight: '500',
   },
 });
